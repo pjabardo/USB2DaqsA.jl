@@ -120,6 +120,25 @@ end
 
 Keep the `stream` callback fast. At high rates, hand the data to another task.
 
+## Command-line example
+
+[`examples/acquire.jl`](examples/acquire.jl) records all 8 channels to a CSV file
+(`t,AN1,...,AN8`, time in seconds and voltages). It writes while acquiring, so long
+recordings don't need to fit in memory, and it keeps up with 100 kHz.
+
+```sh
+julia --project=. examples/acquire.jl --rate 10000 --time 2 --out data.csv
+```
+
+| option | meaning | default |
+|---|---|---|
+| `--rate HZ` | sample rate per channel, 1 to 100000 Hz | 1000 |
+| `--time SEC` | acquisition time in seconds | 5 |
+| `--out FILE` | output CSV file | `data.csv` |
+
+`--rate=10000` style also works, `--help` prints the usage, and Ctrl-C stops early but
+keeps what was already written.
+
 ## Tests
 
 ```julia

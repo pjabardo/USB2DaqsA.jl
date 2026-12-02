@@ -201,7 +201,7 @@ period_seconds(c::DaqConfig) = c.period * (c.period_unit === :ms ? 1e-3 : 1e-6)
 
 Sampling rate in Hz implied by the period (meaningless for `trigger = :gpio`).
 """
-samplerate(c::DaqConfig) = 1 / period_seconds(c)
+samplerate(c::DaqConfig) = (c.period_unit === :ms ? 1e3 : 1e6) / c.period   # exact for integer periods
 
 """
     period_from_rate(rate) -> (period::Int, unit::Symbol)
