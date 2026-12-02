@@ -1,0 +1,7 @@
+# Onyib USB2DaqsA (AD7606) acquisition card: allow non-root access via libusb.
+# Install:
+#   sudo cp 99-usb2daqsa.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   sudo usermod -aG plugdev $USER     # then log out and back in
+# then unplug/replug the board.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="8001", MODE="0660", GROUP="plugdev", TAG+="uaccess"

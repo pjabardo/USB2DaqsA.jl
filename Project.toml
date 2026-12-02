@@ -1,0 +1,18 @@
+name = "USB2DaqsA"
+uuid = "4062947a-7029-4488-98cb-3e28508fd53d"
+version = "0.1.0"
+
+[deps]
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+libusb_jll = "a877fdc9-fe69-5ed6-b93d-11ecd0dc2d49"
+
+[compat]
+Libdl = "1"
+julia = "1.10"
+libusb_jll = "1"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
