@@ -9,6 +9,41 @@ function _default_dll()
     get(ENV, "USB2DAQSA_DLL", "USB2DaqsA.dll")
 end
 
+"""
+    dll_bits(path) -> Union{Int,Nothing}
+
+Word size (32 or 64) a Windows DLL was built for, read from its PE header; `nothing` if
+the file is missing or not a recognizable PE file.
+"""
+function dll_bits(path::AbstractString)
+    isfile(path) || return nothing
+    try
+        open(path) do io
+            read(io, UInt16) == 0x5a4d || return nothing            # "MZ"
+            seek(io, 0x3c); pe = ltoh(read(io, UInt32))
+            seek(io, pe); read(io, UInt32) == htol(0x00004550) || return nothing   # "PE\0\0"
+            machine = ltoh(read(io, UInt16))
+            machine == 0x014c ? 32 : machine in (0x8664, 0xaa64) ? 64 : nothing
+        end
+    catch
+        nothing
+    end
+end
+
+function _dll_load_error(path)
+    hint = "Pass `dll = \"...\\64bit\\USB2DaqsA.dll\"` or set ENV[\"USB2DAQSA_DLL\"]."
+    bits = dll_bits(path)
+    if isabspath(path) && !isfile(path)
+        return "Vendor DLL \"$path\" does not exist. $hint"
+    elseif bits !== nothing && bits != Sys.WORD_SIZE
+        return "Vendor DLL \"$path\" is a $bits-bit DLL and cannot be loaded by $(Sys.WORD_SIZE)-bit Julia. " *
+               "The DLL installed with the USB2DaqsA app (Program Files (x86)) is 32-bit; use the " *
+               "$(Sys.WORD_SIZE)-bit DLL from the manufacturer's VC.zip (folder VC/$(Sys.WORD_SIZE)bit). $hint"
+    else
+        return "Could not load the vendor DLL \"$path\". $hint It must match Julia's word size ($(Sys.WORD_SIZE)-bit)."
+    end
+end
+
 _usb_notify(::UInt8, ::UInt32) = nothing
 const USB_NOTIFY_CALLBACK = Ref{Ptr{Cvoid}}(C_NULL)
 
@@ -16,8 +51,7 @@ function _load_vendor_dll(path::AbstractString)
     Sys.iswindows() || error("The vendor DLL backend only works on Windows; use backend = :libusb")
     get!(_VENDOR_LIBS, path) do
         lib = Libdl.dlopen(path; throw_error = false)
-        lib === nothing && error("Could not load the vendor DLL \"$path\". Pass `dll = \"C:/.../64bit/USB2DaqsA.dll\"` ",
-                                 "or set ENV[\"USB2DAQSA_DLL\"]. Make sure its bitness matches Julia ($(Sys.WORD_SIZE)-bit).")
+        lib === nothing && error(_dll_load_error(path))
         # Required first call (manual, step 1): the DLL enumerates boards here. Without it
         # M3F20xm_OpenDevice finds nothing. Its return value is not meaningful.
         ccall(_fn(lib, :M3F20xm_SetUSBNotify), Bool, (Bool, Ptr{Cvoid}), false, USB_NOTIFY_CALLBACK[])

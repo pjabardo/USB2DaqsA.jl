@@ -58,6 +58,9 @@ ENV["USB2DAQSA_DLL"] = raw"C:\path\to\VC\64bit\USB2DaqsA.dll"   # or open_daq(dl
 daq = open_daq(backend = :vendor)
 ```
 
+**Don't use the DLL installed with the app** (`C:\Program Files (x86)\ONYIB\USB2DaqsA\bin`).
+It's 32-bit and won't load in 64-bit Julia. Use the one from `VC/64bit`.
+
 The manufacturer's `USB2DaqsA` app keeps working with this option. Only one program can
 have the board open at a time.
 

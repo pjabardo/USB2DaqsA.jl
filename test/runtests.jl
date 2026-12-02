@@ -104,6 +104,27 @@ using USB2DaqsA: ADCConfigRaw, tobytes, bytes_to_frames, command_packet, period_
         @test_throws ArgumentError open_daq(backend = :nope)
     end
 
+    @testset "DLL bitness" begin
+        # Minimal fake PE headers
+        function fakepe(machine)
+            b = zeros(UInt8, 0x90)
+            b[1:2] .= codeunits("MZ")
+            b[0x3d] = 0x80                                  # e_lfanew = 0x80
+            b[0x81:0x84] .= UInt8['P', 'E', 0, 0]
+            b[0x85] = machine % UInt8; b[0x86] = (machine >> 8) % UInt8
+            f = tempname() * ".dll"; write(f, b); f
+        end
+        f32, f64 = fakepe(0x014c), fakepe(0x8664)
+        @test USB2DaqsA.dll_bits(f32) == 32
+        @test USB2DaqsA.dll_bits(f64) == 64
+        @test USB2DaqsA.dll_bits(@__FILE__) === nothing
+        @test USB2DaqsA.dll_bits(tempname()) === nothing
+        other = Sys.WORD_SIZE == 64 ? f32 : f64
+        @test occursin("cannot be loaded", USB2DaqsA._dll_load_error(other))
+        @test occursin("does not exist", USB2DaqsA._dll_load_error(tempname()))
+        rm(f32); rm(f64)
+    end
+
     # Hardware tests: set USB2DAQSA_HW=1 (and optionally USB2DAQSA_BACKEND=vendor).
     if get(ENV, "USB2DAQSA_HW", "0") == "1"
         @testset "hardware" begin
