@@ -5,7 +5,7 @@ Onyib USB2DaqsA acquisition card: AD7606, 8 simultaneous channels, 16 bit, ±5/�
 up to 100 kS/s per channel over USB 2.0. Goal: one package that works on Windows and
 Linux, including the Raspberry Pi.
 
-## Current status (2026-12-01)
+## Current status (2026-12-02)
 
 - **Vendor DLL backend (Windows): tested on hardware.** Board serial `AD004163`,
   firmware `UB4M05-AD16082_V04;Jul  8 2024`. Config read/write, `read_once`, `acquire`,
@@ -14,7 +14,8 @@ Linux, including the Raspberry Pi.
   hardware tests included.
 - **libusb backend: works on Linux x86_64** (2026-12-02): all 84 tests pass with the
   board, including the hardware tests, and the example runs at 10 kHz × 20 s and
-  100 kHz × 5 s. **Next step: Raspberry Pi**, see the test plan below.
+  100 kHz × 5 s. Long run: `--rate 100000 --time 120` wrote all 12 000 000 rows
+  (849 MB CSV) with no lockup. **Next step: Raspberry Pi**, see the test plan below.
 
 ## Layout
 
