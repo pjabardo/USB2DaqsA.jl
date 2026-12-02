@@ -7,20 +7,42 @@
 # and has mutable fields `range::Int` and `pending::Vector{UInt8}`.
 
 """
-    list_devices(; backend = :libusb, dll = ...) -> Vector{NamedTuple}
+    list_devices(; backend = :auto, dll = ...) -> Vector{DeviceEntry}
 
-List connected USB2DaqsA boards and their serial numbers.
+List connected USB2DaqsA boards: named tuples with `backend`, `serial`, `accessible`
+and `bus`/`address` (libusb) or `index` (vendor DLL).
 
-- `backend = :libusb`: boards seen by libusb, with bus and address. `accessible = false`
-  means the board was found but could not be opened (permissions on Linux, or on
-  Windows the board uses the vendor driver instead of WinUSB).
+- `backend = :libusb`: boards seen by libusb. `accessible = false` means the board was
+  found but can't be opened (permissions on Linux, or on Windows the board uses the
+  vendor driver instead of WinUSB); its serial is then unknown.
 - `backend = :vendor` (Windows): boards seen by the vendor DLL. `accessible = false`
-  means the board is already opened by another program.
+  means another program already has the board open.
+- `backend = :auto` (default): the boards `open_daq()` could use. On Windows, boards
+  that libusb can't open are looked up through the vendor DLL instead; if that fails
+  too, a warning explains why.
 """
-function list_devices(; backend::Symbol = :libusb, dll::Union{Nothing,AbstractString} = nothing)
+function list_devices(; backend::Symbol = :auto, dll::Union{Nothing,AbstractString} = nothing)
     backend === :libusb && return _libusb_matches()
     backend === :vendor && return _vendor_list(something(dll, _default_dll()))
-    throw(ArgumentError("backend must be :libusb or :vendor"))
+    backend === :auto || throw(ArgumentError("backend must be :auto, :libusb or :vendor"))
+
+    found = _libusb_matches()
+    blocked = filter(d -> !d.accessible, found)
+    (isempty(blocked) || !Sys.iswindows()) && return _warn_blocked(found)
+    vendor = try
+        _vendor_list(something(dll, _default_dll()))
+    catch e
+        @warn "$(length(blocked)) board(s) can't be opened with libusb (vendor driver installed) " *
+              "and the vendor DLL couldn't be used: $(sprint(showerror, e))"
+        return found
+    end
+    return vcat(filter(d -> d.accessible, found), vendor)
+end
+
+function _warn_blocked(found)
+    n = count(d -> !d.accessible, found)
+    n > 0 && @warn "$n board(s) found but not accessible. " * _no_access_hint()
+    return found
 end
 
 """

@@ -73,7 +73,7 @@ until you reinstall its driver.
 
 | function | description |
 |---|---|
-| `list_devices(; backend = :libusb)` | connected boards (serial, accessibility) |
+| `list_devices(; backend = :auto)` | connected boards (serial, accessibility); on Windows also via the vendor DLL |
 | `open_daq(; backend, serial, dll)` / `open_daq(f; ...)` | open a board (do-block closes it) |
 | `getconfig(daq)` | current settings and status as a `DaqConfig` |
 | `configure!(daq; kwargs...)` | change settings, returns the new `DaqConfig` |

@@ -98,7 +98,9 @@ using USB2DaqsA: ADCConfigRaw, tobytes, bytes_to_frames, command_packet, period_
         @test fieldoffset(LibUSB.Transfer, 9) == 2P + 16    # callback (pointer aligned)
         @test fieldoffset(LibUSB.Transfer, 12) == 5P + 16   # num_iso_packets
         @test LibUSB.context() != C_NULL
-        devs = list_devices()                           # must not throw without hardware
+        devs = list_devices(backend = :libusb)          # must not throw without hardware
+        @test eltype(devs) == USB2DaqsA.DeviceEntry
+        @test list_devices() isa Vector{USB2DaqsA.DeviceEntry}   # :auto, may warn
         @test devs isa Vector
         @info "Boards visible to libusb: $(length(devs))" devs
         @test_throws ArgumentError open_daq(backend = :nope)

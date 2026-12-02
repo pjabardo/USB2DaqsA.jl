@@ -97,7 +97,7 @@ serial(d::LibUSBDaq) = d.serial
 Base.isopen(d::LibUSBDaq) = d.handle != C_NULL
 
 function _libusb_matches()
-    found = NamedTuple[]
+    found = DeviceEntry[]
     LibUSB.foreach_device() do dev, desc
         if desc.idVendor == USB_VID && desc.idProduct == USB_PID
             serial, accessible = "", true
@@ -108,8 +108,8 @@ function _libusb_matches()
             catch
                 accessible = false
             end
-            push!(found, (backend = :libusb, serial = serial, bus = LibUSB.bus_number(dev),
-                          address = LibUSB.device_address(dev), accessible = accessible))
+            push!(found, _device_entry(:libusb, serial, accessible;
+                                       bus = LibUSB.bus_number(dev), address = LibUSB.device_address(dev)))
         end
     end
     return found

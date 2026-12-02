@@ -21,13 +21,43 @@ using Libdl
 
 export open_daq, list_devices, getconfig, configure!, read_once, acquire, stream,
        start!, stop!, readframes!, firmware_version, serial, backend,
-       DaqConfig, ADCConfigRaw, to_volts, samplerate, period_seconds,
+       DaqConfig, ADCConfigRaw, DeviceEntry, to_volts, samplerate, period_seconds,
        reset!, dfu_pin, dfu_pin!
 
 """
 Abstract supertype of open USB2DaqsA boards ([`LibUSBDaq`](@ref), [`VendorDaq`](@ref)).
 """
 abstract type AbstractDaq end
+
+"""
+    DeviceEntry
+
+One board found by [`list_devices`](@ref). Fields: `backend` (`:libusb` or `:vendor`),
+`serial`, `accessible`, plus `bus`/`address` (libusb) or `index` (vendor DLL); fields
+that don't apply are `nothing`.
+"""
+struct DeviceEntry
+    backend::Symbol
+    serial::String
+    accessible::Bool
+    bus::Union{Int,Nothing}
+    address::Union{Int,Nothing}
+    index::Union{Int,Nothing}
+end
+
+_device_entry(backend, serial, accessible; bus = nothing, address = nothing, index = nothing) =
+    DeviceEntry(backend, serial, accessible, bus, address, index)
+
+function Base.show(io::IO, d::DeviceEntry)
+    print(io, "USB2DaqsA board ", isempty(d.serial) ? "(serial unknown)" : repr(d.serial), " via ")
+    if d.backend === :libusb
+        print(io, "libusb (bus $(d.bus), address $(d.address))")
+    else
+        print(io, "vendor DLL (index $(d.index))")
+    end
+    print(io, d.accessible ? ", available" :
+              d.backend === :vendor ? ", in use by another program" : ", not accessible")
+end
 
 function serial end
 function backend end

@@ -71,14 +71,14 @@ const _VENDOR_MAX_DEVICES = 10
 
 function _vendor_list(dll::AbstractString)
     lib = _load_vendor_dll(dll)
-    out = NamedTuple[]
+    out = DeviceEntry[]
     buf = zeros(UInt8, 64)
     for i in 0:_VENDOR_MAX_DEVICES-1
         fill!(buf, 0)
         st = ccall(_fn(lib, :M3F20xm_GetSerialNo), UInt8, (UInt8, Ptr{UInt8}), i, buf)
         st == 0 && continue                 # 0 = no device, 1 = free, 2 = in use
         s = String(buf[1:something(findfirst(==(0x00), buf), length(buf) + 1)-1])
-        push!(out, (backend = :vendor, serial = s, index = i, accessible = st == 1))
+        push!(out, _device_entry(:vendor, s, st == 1; index = i))
     end
     return out
 end
