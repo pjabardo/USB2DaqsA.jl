@@ -252,10 +252,20 @@ the USB buffers may overflow at high sample rates.
 function stream(f, d::AbstractDaq; raw::Bool = false, timeout::Real = 0.1, kwargs...)
     cfg = isempty(kwargs) ? getconfig(d) : configure!(d; kwargs...)
     total = 0
+    # With periodic sampling data must keep coming; if it doesn't, the board has stopped
+    # (e.g. its firmware locked up after a FIFO overflow), so fail instead of waiting forever.
+    stall = _triggered(cfg) ? Inf : 2.0 + 20 * period_seconds(cfg)
     start!(d)
     try
+        last = time()
         while true
             block = readframes!(d; timeout, raw)
+            if size(block, 1) > 0
+                last = time()
+            elseif time() - last > stall
+                error("no data from the board for $(round(time() - last; digits = 1)) s after $total samples. " *
+                      "It may have stopped after a buffer overflow; if it no longer answers, call reset!(daq) or replug it.")
+            end
             if cfg.max_cycles > 0 && total + size(block, 1) > cfg.max_cycles
                 block = block[1:cfg.max_cycles-total, :]
             end

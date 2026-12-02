@@ -162,6 +162,16 @@ using USB2DaqsA: ADCConfigRaw, tobytes, bytes_to_frames, command_packet, period_
                     true
                 end
                 @test total == 3000 == n[]
+                if backend(daq) === :libusb
+                    # USB reset in the middle of a stream, then the board must work again
+                    configure!(daq; max_cycles = 0)
+                    start!(daq)
+                    readframes!(daq; timeout = 0.2)
+                    reset!(daq)
+                    @test isopen(daq)
+                    @test !isempty(firmware_version(daq))
+                    @test size(acquire(daq, 1000)) == (1000, 8)
+                end
             end
         end
     end

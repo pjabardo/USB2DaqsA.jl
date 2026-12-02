@@ -234,7 +234,8 @@ end
 """
     reset!(daq::VendorDaq)
 
-Reset the AD7606 (vendor backend only; the USB command is undocumented).
+Reset the AD7606 through the vendor DLL. (With the libusb backend `reset!` resets the
+board at the USB level instead, see [`reset!(::LibUSBDaq)`](@ref).)
 """
 function reset!(d::VendorDaq)
     _check_open(d)
@@ -263,8 +264,7 @@ function dfu_pin!(d::VendorDaq, high::Bool)
     _vcheck(ccall(_fn(d, :M3F20xm_DFUPinSet), Bool, (UInt8, UInt8), d.index, high), "M3F20xm_DFUPinSet")
 end
 
-for f in (:reset!, :dfu_pin)
-    @eval $f(d::AbstractDaq) = throw(ArgumentError(string($(string(f)), " is only available with the vendor DLL backend (its USB command is undocumented)")))
-end
+dfu_pin(d::AbstractDaq) =
+    throw(ArgumentError("dfu_pin is only available with the vendor DLL backend (its USB command is undocumented)"))
 dfu_pin!(d::AbstractDaq, ::Bool) =
     throw(ArgumentError("dfu_pin! is only available with the vendor DLL backend (its USB command is undocumented)"))

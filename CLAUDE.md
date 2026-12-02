@@ -12,10 +12,9 @@ Linux, including the Raspberry Pi.
   `stream` and the example all work; 100 kHz streaming keeps up (200 000 frames in
   2.04 s, and the example writes 300 000 CSV rows in 3.01 s). All 81 tests pass,
   hardware tests included.
-- **libusb backend: NOT yet tested on hardware.** It has only been checked that
-  libusb loads, enumerates and sees the board on Windows (where the vendor driver
-  blocks opening it). **Next step: test it on Linux / Raspberry Pi**, see the test plan
-  below. Expect to fix things.
+- **libusb backend: works on Linux x86_64** (2026-12-02): all 84 tests pass with the
+  board, including the hardware tests, and the example runs at 10 kHz × 20 s and
+  100 kHz × 5 s. **Next step: Raspberry Pi**, see the test plan below.
 
 ## Layout
 
@@ -59,12 +58,12 @@ https://github.com/mnegrin1/Onyib-USB2DaqsA-to-RaspberryPi-on-Python
     them from the start of the reply with **no header byte**; this is unverified (see
     test plan).
 - Streaming: **interrupt IN 0x82**. The vendor keeps 3 transfers of 3072 bytes in
-  flight; we keep 4 (`N_TRANSFERS`, `TRANSFER_SIZE`). Data = 16-byte frames, AN1..AN8
+  flight; we keep 512 (`N_TRANSFERS`, `TRANSFER_SIZE`), see the gotcha below. Data = 16-byte frames, AN1..AN8
   as Int16 little endian, two's complement. Volts = `range * code / 32768`.
 - The board stops by itself after `max_cycles` rounds (0 = forever); `acquire(n)` uses
   that.
-- Reset, DFU pin and FIFO clearing have **no known USB command**, so they exist only in
-  the vendor backend.
+- AD7606 reset, DFU pin and FIFO clearing have **no known USB command**, so they exist
+  only in the vendor backend; `reset!` on libusb is a USB-level reset instead.
 
 `ADC_CONFIG` (20 bytes, LE): `adc_options` (bit5 period unit µs/ms, bit4 range ±10/±5,
 bits0-2 oversampling log2), `trig_options` (bit7 sampling, bit4 threshold ≤/≥, bits2-3
@@ -79,6 +78,16 @@ GPIO edge falling/rising/both, bits0-1 mode gpio/period/gpio+period/threshold),
   `__init__`), which runs **inside `LibUSB.handle_events`** in the polling Julia thread.
   It appends to `StreamState.data` and resubmits. It must never throw. `user_data` is
   `pointer_from_objref(StreamState)`; the state is kept alive by `d.stream`.
+- **Firmware lockup on overflow** (found on Linux, 2026-12-02): if nobody reads EP 0x82
+  for a few hundred ms (only 4 transfers queued + a JIT/GC/slow-callback pause), the
+  board's FIFO overflows and the firmware hangs: streaming stops, and even bulk OUT
+  commands time out. `reset!(::LibUSBDaq)` (`libusb_reset_device` + reopen) or a replug
+  recovers it, and `open_daq` does that by itself when the board doesn't answer. A USB
+  reset does **not** stop the MCU: a board reset while streaming keeps sampling and
+  locks up again, so `reset!` sends STOP first and resets again if needed, and opening
+  always sends STOP first. Hence 512 queued
+  transfers (~1.5 MB: ~1 s at 100 kHz), and `stream` errors after 2 s + 20 periods
+  without data in periodic mode instead of waiting forever.
 - `handle_events` is called with ≤ 10 ms timeouts and is not `gc_safe` (kept simple
   for Julia 1.10 compat).
 - `_stop_stream!` sends STOP, cancels, waits up to 2 s for the callbacks, then frees.

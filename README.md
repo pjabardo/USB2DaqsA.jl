@@ -84,7 +84,8 @@ until you reinstall its driver.
 | `stream(f, daq; kwargs...)` | continuous acquisition, `f(block)` per block until it returns `false` |
 | `start!`, `readframes!`, `stop!` | low-level streaming primitives |
 | `firmware_version(daq)`, `serial(daq)`, `backend(daq)` | info |
-| `reset!`, `dfu_pin`, `dfu_pin!` | AD7606 reset and DFU/IO pin (vendor backend only) |
+| `reset!(daq)` | reset the board: USB reset + reopen (libusb), AD7606 reset (vendor) |
+| `dfu_pin`, `dfu_pin!` | DFU/IO pin (vendor backend only) |
 | `to_volts(codes, range)` | raw codes → volts (`range * code / 32768`) |
 
 `raw = true` returns the `Int16` ADC codes instead of volts.
@@ -152,6 +153,10 @@ With a board connected: set `USB2DAQSA_HW=1`, plus `USB2DAQSA_BACKEND=vendor` an
 - An unconnected input reads about 1.9–2.0 V. This is normal for the board's input buffer.
 - `acquire` sets the board's `max_cycles` to `n` and leaves it at that value.
 - Over libusb, the AD7606 reset, the DFU pin and FIFO clearing aren't available: their
-  USB commands aren't in the manufacturer's Linux source.
+  USB commands aren't in the manufacturer's Linux source. `reset!` does a USB reset there.
+- If the board isn't read for too long while streaming, its FIFO overflows and the
+  firmware locks up: data stops and commands time out. The libusb backend buffers about
+  1 s at 100 kHz to avoid this, and `stream` raises an error when data stops. `reset!`
+  (libusb) or replugging the board recovers it.
 - `threshold_channel` assumes the firmware numbers channels from 0 (AN1 = 0). This
   hasn't been checked on hardware.

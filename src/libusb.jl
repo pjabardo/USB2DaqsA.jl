@@ -159,6 +159,10 @@ claim_interface(h, iface) =
 release_interface(h, iface) =
     @ccall libusb.libusb_release_interface(h::Ptr{Cvoid}, iface::Cint)::Cint
 
+"""Reset the device at the USB level. Returns the libusb code: 0 if the handle is still
+valid, `ERROR_NOT_FOUND` (-5) if the device re-enumerated and must be reopened."""
+reset_device(h) = @ccall libusb.libusb_reset_device(h::Ptr{Cvoid})::Cint
+
 clear_halt(h, ep) = @ccall libusb.libusb_clear_halt(h::Ptr{Cvoid}, ep::UInt8)::Cint
 
 # --- synchronous I/O -------------------------------------------------------

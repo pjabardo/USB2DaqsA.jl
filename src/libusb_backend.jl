@@ -21,7 +21,12 @@ const OP_VERSION = 0x15
 const OP_START = 0x20
 const OP_STOP = 0x21
 
-const N_TRANSFERS = 4          # interrupt transfers kept in flight
+# The host controller keeps reading EP 0x82 only while transfers are queued; between our
+# calls to handle_events (JIT compilation, GC, a slow user callback) the queue is not
+# refilled. If it runs dry for a few hundred ms the board's FIFO overflows and the
+# firmware locks up (it then ignores all commands until a USB reset or replug). So queue
+# a lot: 512 × 3072 bytes ≈ 1.5 MB ≈ 1 s at 100 kHz, 10 s at 10 kHz.
+const N_TRANSFERS = 512        # interrupt transfers kept in flight
 const TRANSFER_SIZE = 3072     # bytes per transfer (192 frames), as in the vendor code
 
 """
@@ -125,7 +130,8 @@ function _no_access_hint()
     end
 end
 
-function LibUSBDaq(; serial::Union{Nothing,AbstractString} = nothing, timeout_ms::Integer = 1000)
+# Find the board (by serial if given), open it and claim interface 0.
+function _open_handle(serial::Union{Nothing,AbstractString})
     handle, info = C_NULL, nothing
     errors = String[]
     LibUSB.foreach_device() do dev, desc
@@ -158,18 +164,50 @@ function LibUSBDaq(; serial::Union{Nothing,AbstractString} = nothing, timeout_ms
         LibUSB.close(handle)
         rethrow(e)
     end
+    return handle, info
+end
+
+# First commands after opening. Stops a stream left running by a crashed session or kept
+# going over a USB reset (which doesn't restart the board's MCU): unread, it would
+# overflow the board's FIFO.
+function _init!(d::LibUSBDaq)
+    _send(d, command_packet(DEV_ADC, OP_STOP))
+    _drain_bulk_in(d)
+    d.range = DaqConfig(_get_raw_config(d)).range
+    return d
+end
+
+_is_timeout(e) = e isa LibUSB.LibUSBError && e.code == LibUSB.ERROR_TIMEOUT
+
+function LibUSBDaq(; serial::Union{Nothing,AbstractString} = nothing, timeout_ms::Integer = 1000)
+    handle, info = _open_handle(serial)
     d = LibUSBDaq(handle, info.serial, info.bus, info.address, timeout_ms, 10, nothing, UInt8[])
     finalizer(d) do d
         # Plain ccalls only (no task switches allowed in finalizers). If a stream is still
-        # active its transfers reference the handle, so leave it alone.
-        if d.handle != C_NULL && d.stream === nothing
+        # active its transfers reference the handle, so leave it alone. At exit libusb may
+        # already be shut down (atexit runs before the finalizers): then do nothing.
+        if d.handle != C_NULL && d.stream === nothing && LibUSB.CONTEXT[] != C_NULL
             LibUSB.release_interface(d.handle, 0)
             LibUSB.close(d.handle)
             d.handle = C_NULL
         end
     end
-    _drain_bulk_in(d)
-    d.range = DaqConfig(_get_raw_config(d)).range
+    try
+        _init!(d)
+    catch e
+        if _is_timeout(e)    # firmware locked up (see reset!)
+            @warn "USB2DaqsA board $(repr(d.serial)) does not respond; resetting it"
+            try
+                reset!(d)
+            catch
+                close(d)
+                rethrow()
+            end
+        else
+            close(d)
+            rethrow()
+        end
+    end
     return d
 end
 
@@ -182,13 +220,56 @@ function Base.close(d::LibUSBDaq)
     return nothing
 end
 
+"""
+    reset!(daq::LibUSBDaq; timeout = 5.0)
+
+Reset the board at the USB level and reopen it. This recovers a board whose firmware has
+locked up (e.g. after a FIFO overflow while streaming: no more data, commands time out)
+without unplugging it. Any acquisition in progress is abandoned. The board keeps its
+settings, but `cycle_count` is not cleared. Gives up after `timeout` seconds.
+
+`open_daq` does this by itself when a board doesn't respond.
+"""
+function reset!(d::LibUSBDaq; timeout::Real = 5.0)
+    _check_open(d)
+    # A USB reset doesn't stop the MCU: a board that is still streaming keeps sampling and
+    # locks up again while we reopen it. So try to stop it first.
+    d.stream === nothing || try _send(d, command_packet(DEV_ADC, OP_STOP); timeout_ms = 200) catch end
+    deadline = time() + timeout
+    err = nothing
+    while time() < deadline
+        LibUSB.reset_device(d.handle)    # also kills in-flight transfers; NOT_FOUND is fine
+        d.stream === nothing || _stop_stream!(d; send_stop = false)
+        empty!(d.pending)
+        LibUSB.release_interface(d.handle, 0)
+        LibUSB.close(d.handle)
+        d.handle = C_NULL
+        while d.handle == C_NULL         # wait for the board to (re)enumerate
+            try
+                d.handle, info = _open_handle(isempty(d.serial) ? nothing : d.serial)
+                d.bus, d.address = info.bus, info.address
+            catch e
+                time() < deadline || error("board did not come back after USB reset: ", sprint(showerror, e))
+                sleep(0.2)
+            end
+        end
+        try
+            return _init!(d)
+        catch e
+            _is_timeout(e) || rethrow()
+            err = e                      # still locked up (or locked again): reset again
+        end
+    end
+    error("board does not respond after USB reset: ", sprint(showerror, err))
+end
+
 function _check_open(d::LibUSBDaq)
     isopen(d) || throw(ArgumentError("device is closed"))
 end
 
-function _send(d::LibUSBDaq, packet::Vector{UInt8})
+function _send(d::LibUSBDaq, packet::Vector{UInt8}; timeout_ms = d.timeout_ms)
     _check_open(d)
-    LibUSB.bulk_transfer(d.handle, EP_BULK_OUT, packet, d.timeout_ms)
+    LibUSB.bulk_transfer(d.handle, EP_BULK_OUT, packet, timeout_ms)
 end
 
 function _recv(d::LibUSBDaq; timeout_ms = d.timeout_ms)
