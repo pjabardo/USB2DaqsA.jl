@@ -49,17 +49,19 @@ recommended for that.
 
 ### Windows
 
-**Option A: vendor driver (default install).** Install `M3F2xm_DRV_64bit_R4_Setup.exe`
-and tell the package where the 64-bit `USB2DaqsA.dll` is (it's in the manufacturer's
-`VC.zip`, folder `VC/64bit`):
+**Option A: vendor driver (default install).** Install `M3F2xm_DRV_64bit_R4_Setup.exe`.
+That's all: the package ships the manufacturer's `USB2DaqsA.dll` (library V04, from
+the SDK's `VC.zip`) in `deps/vendor/win64` and `deps/vendor/win32`, and picks the one
+matching your Julia.
 
 ```julia
-ENV["USB2DAQSA_DLL"] = raw"C:\path\to\VC\64bit\USB2DaqsA.dll"   # or open_daq(dll = ...)
-daq = open_daq(backend = :vendor)
+daq = open_daq()                     # or open_daq(backend = :vendor)
 ```
 
-**Don't use the DLL installed with the app** (`C:\Program Files (x86)\ONYIB\USB2DaqsA\bin`).
-It's 32-bit and won't load in 64-bit Julia. Use the one from `VC/64bit`.
+To use a different DLL, set `ENV["USB2DAQSA_DLL"]` or pass `open_daq(dll = ...)`. The
+DLL installed with the app (`C:\Program Files (x86)\ONYIB\USB2DaqsA\bin`) is 32-bit.
+If `USB2DAQSA_DLL` points to a DLL that doesn't match Julia's bitness, the package warns
+and uses the bundled one.
 
 The manufacturer's `USB2DaqsA` app keeps working with this option. Only one program can
 have the board open at a time.

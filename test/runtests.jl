@@ -124,6 +124,21 @@ using USB2DaqsA: ADCConfigRaw, tobytes, bytes_to_frames, command_packet, period_
         other = Sys.WORD_SIZE == 64 ? f32 : f64
         @test occursin("cannot be loaded", USB2DaqsA._dll_load_error(other))
         @test occursin("does not exist", USB2DaqsA._dll_load_error(tempname()))
+
+        # Bundled DLLs: right bitness, and preferred over a wrong-bitness USB2DAQSA_DLL
+        b = USB2DaqsA.bundled_dll()
+        if b !== nothing
+            @test USB2DaqsA.dll_bits(b) == Sys.WORD_SIZE
+            withenv("USB2DAQSA_DLL" => nothing) do
+                @test USB2DaqsA._default_dll() == b
+            end
+            withenv("USB2DAQSA_DLL" => other) do
+                @test (@test_logs (:warn,) USB2DaqsA._default_dll()) == b
+            end
+            withenv("USB2DAQSA_DLL" => "C:/custom/USB2DaqsA.dll") do   # unknown file: respected
+                @test USB2DaqsA._default_dll() == "C:/custom/USB2DaqsA.dll"
+            end
+        end
         rm(f32); rm(f64)
     end
 

@@ -5,8 +5,32 @@
 
 const _VENDOR_LIBS = Dict{String,Ptr{Cvoid}}()
 
+"""
+    bundled_dll() -> Union{String,Nothing}
+
+Path of the manufacturer's `USB2DaqsA.dll` shipped with this package for Julia's word
+size (`deps/vendor/win64` or `deps/vendor/win32`), or `nothing` if it isn't there.
+"""
+function bundled_dll()
+    p = normpath(joinpath(@__DIR__, "..", "deps", "vendor", "win$(Sys.WORD_SIZE)", "USB2DaqsA.dll"))
+    return isfile(p) ? p : nothing
+end
+
+# Which DLL to use when none is passed explicitly: ENV["USB2DAQSA_DLL"] if it can be
+# loaded by this Julia, otherwise the bundled one, otherwise search the DLL path.
 function _default_dll()
-    get(ENV, "USB2DAQSA_DLL", "USB2DaqsA.dll")
+    bundled = bundled_dll()
+    env = get(ENV, "USB2DAQSA_DLL", "")
+    if !isempty(env)
+        bits = dll_bits(env)
+        if bits !== nothing && bits != Sys.WORD_SIZE && bundled !== nothing
+            @warn "USB2DAQSA_DLL points to a $bits-bit DLL, which $(Sys.WORD_SIZE)-bit Julia can't load " *
+                  "(\"$env\"); using the bundled $(Sys.WORD_SIZE)-bit DLL instead." maxlog = 1
+            return bundled
+        end
+        return env
+    end
+    return something(bundled, "USB2DaqsA.dll")
 end
 
 """
